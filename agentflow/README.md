@@ -1,17 +1,19 @@
 # AgentFlow
 
-AgentFlow 是一个轻量级、基于 LangGraph 思路组织的工具调用 Agent 框架。项目重点不是提出新的大模型算法，而是把 Agent 的状态、Planner、工具注册、图执行和 benchmark adapter 拆成清晰模块，并用 tau2-bench 做可复现实验。
+[中文说明](README_zh.md)
 
-当前最终实验集中在 tau2-bench Airline domain 上，比较 ReAct baseline、Memory/Reflection 消融，以及一个可选的 Airline workflow skill layer。
+AgentFlow is a lightweight, LangGraph-based framework for building and evaluating tool-using AI agents.
 
-## 项目特点
+The project focuses on framework structure, benchmark integration, and ablation experiments rather than proposing a new agent algorithm. It is designed to keep the core framework domain independent while allowing domain-specific benchmarks and tools to be connected through adapters.
 
-- 模块化 Agent 框架：状态、planner、tool registry、graph、外部 benchmark adapter 分离。
-- tau2-bench 集成：只替换 assistant-side agent，保留 tau2 官方 user simulator、environment tools 和 evaluator。
-- 包含 ReAct baseline、Memory、Reflection、Memory+Reflection、Airline Skill 等消融变体。
-- Airline domain 完整 50-task benchmark 已跑通，并整理了最终结果报告。
+## Highlights
 
-## 架构概览
+- Modular agent framework with clear boundaries between state, planner, tool registry, graph, and external adapters.
+- tau2-bench integration that replaces only the assistant-side agent while keeping official user simulator, environment, tools, and evaluator.
+- ReAct planner baseline plus Memory and Reflection ablation variants.
+- Full Airline-domain benchmark run with reproducible JSON trajectories and summaries.
+
+## Architecture
 
 ```text
 User Input / tau2 User Simulator
@@ -27,7 +29,7 @@ Tool Registry / tau2 Environment Tools
 Evaluation
 ```
 
-核心模块：
+Core modules:
 
 ```text
 agentflow/
@@ -38,99 +40,144 @@ agentflow/
 ├── memory.py
 ├── reflection.py
 ├── react_memory_reflection_planner.py
-├── react_airline_skill_planner.py
-├── airline_skill.py
 ├── state.py
 ├── tau2_adapter.py
 └── tool_registry.py
 ```
 
-## Airline Benchmark 最终结果
+## Airline Benchmark Results
 
-当前结果使用 tau2-bench 官方 Airline domain，共 50 个任务。
+The current full Airline benchmark uses tau2-bench's official Airline domain with 50 tasks.
 
-| 方法 | Success / Total | Reward | Avg. Messages | Failed Tasks |
+| Method | Success / Total | Reward | Avg. Messages | Failed Tasks |
 |---|---:|---:|---:|---:|
 | ReAct | 37 / 50 | 0.74 | 24.12 | 13 |
 | ReAct + Memory + Reflection | 35 / 50 | 0.70 | 23.40 | 15 |
 | ReAct + Airline Skill | 39 / 50 | 0.78 | 23.48 | 11 |
 
-结论：通用 Memory + Reflection 没有提升最终 reward；针对 Airline 长流程任务设计的 workflow skill layer 有正向提升，主要作用是把长对话任务拆成更短的阶段，并给 ReAct planner 提供当前阶段的子目标提示。
+The generic Memory + Reflection variant did not improve final reward, while the optional Airline Skill Layer improved success by decomposing long-horizon airline workflows into shorter phases and guiding the ReAct planner with the current subgoal.
 
-详细报告：
+Detailed report:
 
 ```text
-docs/AgentFlow_airline_experiment_showcase_zh.md
 docs/AgentFlow_airline_experiment_showcase.md
 ```
 
-## 环境准备
+## Quick Start
 
-安装项目依赖：
+The current repository provides the command-line AgentFlow + tau2-bench
+integration. The FastAPI and React interface described in
+`agent-context-lab-implementation-guide-zh.md` is the next implementation phase
+and is not available yet.
+
+### 1. Prerequisites
+
+- Python 3.12
+- tau2-bench at `/media/win_data/AI/benchmarks/tau2-bench`
+- A DeepSeek API key with access to `deepseek-v4-pro`
+
+Install AgentFlow dependencies from the repository root:
 
 ```bash
-pip install -e .
+cd "/media/win_data/AI/projects（创建agent-framework）/agentflow"
+python -m pip install -e .
 ```
 
-tau2-bench 需要单独安装或放到 `PYTHONPATH`。本项目的 `examples/run_tau2_batch.py` 会把本地 tau2-bench 源码路径加入 `sys.path`，如果你的路径不同，需要修改脚本里的 `TAU2_ROOT`。
+Verify that tau2-bench and the Airline tasks can be loaded:
 
-## 运行方式
+```bash
+env -u ALL_PROXY -u all_proxy \
+    -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
+    PYTHONPATH="/media/win_data/AI/benchmarks/tau2-bench/src" \
+    python -c 'from tau2.runner import get_tasks; print(len(get_tasks("airline")))'
+```
 
-单任务调试：
+The expected output is `50`. Warnings about optional voice dependencies can be
+ignored for text-based Airline runs.
+
+### 2. Configure the local environment
+
+Do not put a real API key in the repository. On this machine, load the key from
+the private desktop file for the current terminal session:
+
+```bash
+export DEEPSEEK_API_KEY="1000 4 24 27 30 46 100 114 1000awk '/^sk-/{sub(/\r, ""); print; exit}' \
+  /home/manbo-meoc/桌面/apikey.txt)"
+export TAU2_ROOT="/media/win_data/AI/benchmarks/tau2-bench"
+export TAU2_DATA_DIR="/data"
+```
+
+The repository includes `.env.example` as a variable-name reference only.
+Because this project is on a Windows-mounted filesystem where Unix file
+permissions are not enforced, storing the real key in a project `.env` is not
+recommended.
+
+### 3. Run one Airline task
 
 ```bash
 python examples/run_tau2_single.py \
   --domain airline \
   --task-id 0 \
-  --agent-name agentflow_react
-```
-
-完整 Airline ReAct baseline：
-
-```bash
-python examples/run_tau2_batch.py \
-  --domain airline \
-  --task-ids all \
-  --agent-name agentflow_react \
-  --run-name "ReAct baseline" \
-  --save-root "experiments/airline_react" \
-  --resume
-```
-
-完整 Airline ReAct + Memory + Reflection：
-
-```bash
-python examples/run_tau2_batch.py \
-  --domain airline \
-  --task-ids all \
-  --agent-name agentflow_react_memory_reflection \
-  --run-name "ReAct Memory Reflection" \
-  --save-root "experiments/airline_react_memory_reflection" \
-  --resume
-```
-
-完整 Airline ReAct + Airline Skill：
-
-```bash
-python examples/run_tau2_batch.py \
-  --domain airline \
-  --task-ids all \
   --agent-name agentflow_react_airline_skill \
-  --run-name "ReAct Airline Skill adaptive" \
-  --save-root "experiments/airline_react_airline_skill" \
+  --llm-agent deepseek-v4-pro \
+  --llm-user deepseek/deepseek-v4-pro \
+  --seed 42 \
+  --max-steps 30
+```
+
+The complete `SimulationRun` JSON is written to
+`experiments/tau2_single/runs/`. The command prints the reward, message count,
+and exact result path when it finishes.
+
+### 4. Run a small batch
+
+```bash
+python examples/run_tau2_batch.py \
+  --domain airline \
+  --task-ids 0 1 2 \
+  --agent-name agentflow_react_airline_skill \
+  --llm-agent deepseek-v4-pro \
+  --llm-user deepseek/deepseek-v4-pro \
+  --run-name airline_smoke_test \
   --resume
 ```
 
-## 目录结构
+Use `--task-ids all` only after the single-task smoke test succeeds. Batch
+results and `summary.json` are written below `experiments/tau2_batch/runs/`.
+
+### Available AgentFlow agents
+
+- `agentflow_baseline`
+- `agentflow_react`
+- `agentflow_react_airline_skill`
+- `agentflow_react_step_control`
+- `agentflow_react_guarded`
+- `agentflow_react_memory`
+- `agentflow_react_reflection`
+- `agentflow_react_memory_reflection`
+- `agentflow_react_light_memory_reflection`
+
+### Troubleshooting
+
+- `ModuleNotFoundError: tau2`: check `TAU2_ROOT` and confirm that
+  `/src/tau2` exists.
+- `Unknown scheme for proxy URL socks://...`: the runner removes SOCKS proxy
+  variables automatically; use the verification command above for manual tests.
+- `401 Authentication Fails`: update the local key file and ensure it contains
+  one `sk-...` line.
+- Model errors: use `deepseek-v4-pro`, which is available to the configured
+  account; the user simulator uses LiteLLM name `deepseek/deepseek-v4-pro`.
+
+## Project Structure
 
 ```text
-agentflow/      框架核心模块
-examples/       最终 tau2 单任务和批量消融实验入口
-docs/           技术报告和实验总结
-experiments/    本地生成目录；GitHub 上传包中不包含完整轨迹
-tests/          预留测试目录
+agentflow/      Core framework modules
+examples/       Experiment and runner entrypoints
+docs/           Technical reports and benchmark summaries
+experiments/    Benchmark outputs and JSON trajectories
+tests/          Unit tests, planned
 ```
 
-## 说明
+## Notes
 
-这个仓库定位是学习和研究工程项目，用来展示 Agent 框架设计、benchmark adapter、消融实验和结果分析。Airline 结果不声称 state of the art。
+This repository is intended as a learning and research engineering project for agent framework design and benchmark-driven experimentation. The reported Airline results are not claimed as state of the art.

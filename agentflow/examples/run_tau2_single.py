@@ -17,7 +17,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-TAU2_ROOT = Path(os.environ.get("TAU2_ROOT", "../tau2-bench")).resolve()
+TAU2_ROOT = Path(os.getenv("TAU2_ROOT", "/media/win_data/AI/benchmarks/tau2-bench"))
 TAU2_SRC = TAU2_ROOT / "src"
 if TAU2_SRC.exists() and str(TAU2_SRC) not in sys.path:
     sys.path.insert(0, str(TAU2_SRC))
@@ -47,7 +47,7 @@ def parse_args() -> argparse.Namespace:
         default="agentflow_baseline",
     )
     parser.add_argument("--llm-agent", default="deepseek-v4-pro")
-    parser.add_argument("--llm-user", default="deepseek/deepseek-chat")
+    parser.add_argument("--llm-user", default="deepseek/deepseek-v4-pro")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-steps", type=int, default=30)
     parser.add_argument(
